@@ -16,6 +16,7 @@ import com.bicentral.bicentral_backend.dto.admin.AdminUsuarioRequestDTO;
 import com.bicentral.bicentral_backend.dto.admin.ConfiguracaoNotificacaoRequestDTO;
 import com.bicentral.bicentral_backend.dto.admin.GerenteDepartamentoDTO;
 import com.bicentral.bicentral_backend.dto.admin.GerenteDepartamentoRequestDTO;
+import com.bicentral.bicentral_backend.dto.admin.ResponsavelPendenteDTO;
 import com.bicentral.bicentral_backend.dto.admin.UsuarioResponsavelDTO;
 import com.bicentral.bicentral_backend.dto.admin.UsuarioResponsavelRequestDTO;
 import com.bicentral.bicentral_backend.dto.admin.UsuarioResumoDTO;
@@ -113,6 +114,18 @@ public class AdminService {
         // único (não constraint) porque Postgres não tem "ADD CONSTRAINT IF NOT EXISTS", mas index
         // único tem o IF NOT EXISTS e serve pro mesmo propósito, inclusive pro ON CONFLICT abaixo.
         jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS usuario_responsavel_usuario_id_key ON usuario_responsavel (usuario_id)");
+
+        // Nome escolhido no cadastro fica aqui até um admin aprovar. Tabela separada (e não um
+        // status em usuario_responsavel) porque várias tools leem usuario_responsavel direto:
+        // assim um pendente nunca vale como vínculo, sem precisar filtrar em cada uma.
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS usuario_responsavel_pendente (
+                usuario_id BIGINT PRIMARY KEY,
+                nome_responsavel TEXT NOT NULL,
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+            )
+            """);
+        jdbcTemplate.execute("ALTER TABLE usuario_responsavel_pendente ENABLE ROW LEVEL SECURITY");
     }
 
     private void garantirTabelaAdmins() {
@@ -268,16 +281,97 @@ public class AdminService {
         }
 
         // Cada usuario so pode ter um responsavel vinculado; um novo vinculo substitui o anterior.
-        // Upsert atômico (em vez de DELETE + INSERT em dois passos) pra não deixar janela de corrida
-        // em cliques duplos/requisições simultâneas — o índice único acima é o que garante isso.
-        Long id = jdbcTemplate.queryForObject("""
+        Long id = gravarVinculo(request.usuarioId(), request.nomeResponsavel().trim());
+        // Vínculo manual resolve qualquer pedido pendente da mesma conta.
+        jdbcTemplate.update("DELETE FROM usuario_responsavel_pendente WHERE usuario_id = ?", request.usuarioId());
+        return buscarResponsavelPorId(id);
+    }
+
+    // Upsert atômico (em vez de DELETE + INSERT em dois passos) pra não deixar janela de corrida
+    // em cliques duplos/requisições simultâneas — o índice único em usuario_id é o que garante isso.
+    private Long gravarVinculo(Long usuarioId, String nomeResponsavel) {
+        return jdbcTemplate.queryForObject("""
             INSERT INTO usuario_responsavel (usuario_id, nome_responsavel)
             VALUES (?, ?)
             ON CONFLICT (usuario_id) DO UPDATE SET nome_responsavel = EXCLUDED.nome_responsavel
             RETURNING id
-            """, Long.class, request.usuarioId(), request.nomeResponsavel().trim());
+            """, Long.class, usuarioId, nomeResponsavel);
+    }
 
+    /**
+     * Guarda o nome do PAT escolhido no cadastro para aprovação de um admin. Sem checagem de
+     * admin porque é chamado pelo próprio cadastro. Ignora nome que não existe exatamente no PAT
+     * (o front só manda nome clicado na sugestão; texto livre aqui seria requisição forjada).
+     *
+     * @return true se o pedido ficou registrado
+     */
+    @Transactional
+    public boolean registrarPendente(Long usuarioId, String nomeResponsavel) {
+        if (usuarioId == null || nomeResponsavel == null || nomeResponsavel.isBlank()) {
+            return false;
+        }
+        String nome = nomeResponsavel.trim();
+        Integer existe = jdbcTemplate.queryForObject("""
+            SELECT COUNT(*) FROM (
+                SELECT 1 FROM pat_tarefas WHERE dados_completos->>'Responsável' = ? LIMIT 1
+            ) t
+            """, Integer.class, nome);
+        if (existe == null || existe == 0) {
+            return false;
+        }
+        jdbcTemplate.update("""
+            INSERT INTO usuario_responsavel_pendente (usuario_id, nome_responsavel)
+            VALUES (?, ?)
+            ON CONFLICT (usuario_id) DO UPDATE SET nome_responsavel = EXCLUDED.nome_responsavel, criado_em = now()
+            """, usuarioId, nome);
+        return true;
+    }
+
+    public List<ResponsavelPendenteDTO> listarPendentes(Long usuarioLogadoId) {
+        exigirAdmin(usuarioLogadoId);
+        return jdbcTemplate.query("""
+            SELECT p.usuario_id, u.username AS usuario_nome, u.email AS usuario_email,
+                   p.nome_responsavel, p.criado_em,
+                   (SELECT uo.username
+                      FROM usuario_responsavel ur
+                      JOIN usuario uo ON uo.id = ur.usuario_id
+                     WHERE ur.nome_responsavel = p.nome_responsavel
+                       AND ur.usuario_id <> p.usuario_id
+                     LIMIT 1) AS vinculado_a
+            FROM usuario_responsavel_pendente p
+            LEFT JOIN usuario u ON u.id = p.usuario_id
+            ORDER BY p.criado_em
+            """, (rs, rowNum) -> new ResponsavelPendenteDTO(
+                rs.getLong("usuario_id"),
+                rs.getString("usuario_nome"),
+                rs.getString("usuario_email"),
+                rs.getString("nome_responsavel"),
+                rs.getString("vinculado_a"),
+                rs.getObject("criado_em", OffsetDateTime.class)
+        ));
+    }
+
+    @Transactional
+    public UsuarioResponsavelDTO aprovarPendente(Long usuarioLogadoId, Long usuarioId) {
+        exigirAdmin(usuarioLogadoId);
+        List<String> nomes = jdbcTemplate.queryForList(
+                "SELECT nome_responsavel FROM usuario_responsavel_pendente WHERE usuario_id = ?",
+                String.class, usuarioId);
+        if (nomes.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido de vinculo nao encontrado");
+        }
+        Long id = gravarVinculo(usuarioId, nomes.get(0));
+        jdbcTemplate.update("DELETE FROM usuario_responsavel_pendente WHERE usuario_id = ?", usuarioId);
         return buscarResponsavelPorId(id);
+    }
+
+    @Transactional
+    public void recusarPendente(Long usuarioLogadoId, Long usuarioId) {
+        exigirAdmin(usuarioLogadoId);
+        int removidos = jdbcTemplate.update("DELETE FROM usuario_responsavel_pendente WHERE usuario_id = ?", usuarioId);
+        if (removidos == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido de vinculo nao encontrado");
+        }
     }
 
     @Transactional
@@ -291,6 +385,11 @@ public class AdminService {
 
     public List<String> buscarResponsaveisPat(Long usuarioLogadoId, String busca) {
         exigirAdmin(usuarioLogadoId);
+        return buscarNomesPat(busca, 15);
+    }
+
+    /** Sem checagem de admin: quem chama decide se a busca é permitida (ex.: cadastro por convite). */
+    public List<String> buscarNomesPat(String busca, int limite) {
         if (busca == null || busca.isBlank()) {
             return List.of();
         }
@@ -299,8 +398,8 @@ public class AdminService {
             FROM pat_tarefas
             WHERE dados_completos->>'Responsável' ILIKE ?
             ORDER BY nome
-            LIMIT 15
-            """, String.class, "%" + busca.trim() + "%");
+            LIMIT ?
+            """, String.class, "%" + busca.trim() + "%", limite);
     }
 
     private UsuarioResponsavelDTO buscarResponsavelPorId(Long id) {

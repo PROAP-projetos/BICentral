@@ -33,6 +33,16 @@ export interface UsuarioResponsavel {
   createdAt: string;
 }
 
+export interface ResponsavelPendente {
+  usuarioId: number;
+  usuarioNome: string | null;
+  usuarioEmail: string | null;
+  nomeResponsavel: string;
+  /** Username de outra conta que já tem esse nome do PAT, ou null. */
+  vinculadoA: string | null;
+  criadoEm: string;
+}
+
 export interface ConfiguracaoNotificacao {
   id: number;
   limiteBaixoPct: number;
@@ -152,6 +162,18 @@ export class AdminService {
 
   removerResponsavel(id: number): Observable<void> {
     return this.http.delete<void>(`${this.apiURL}/responsaveis/${id}`);
+  }
+
+  listarPendentes(): Observable<ResponsavelPendente[]> {
+    return this.http.get<ResponsavelPendente[]>(`${this.apiURL}/responsaveis/pendentes`);
+  }
+
+  aprovarPendente(usuarioId: number): Observable<UsuarioResponsavel> {
+    return this.http.post<UsuarioResponsavel>(`${this.apiURL}/responsaveis/pendentes/${usuarioId}/aprovar`, {});
+  }
+
+  recusarPendente(usuarioId: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiURL}/responsaveis/pendentes/${usuarioId}`);
   }
 
   buscarResponsaveisPat(busca: string): Observable<string[]> {

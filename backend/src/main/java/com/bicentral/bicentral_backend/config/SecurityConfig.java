@@ -34,6 +34,7 @@ public class SecurityConfig {
             "/api/usuarios/login",
             "/api/usuarios/verify",
             "/api/usuarios/convite/**",
+            "/api/usuarios/responsaveis-pat",
             "/api/usuarios/esqueci-senha",
             "/api/usuarios/redefinir-senha",
             "/auth/**", //removi api/convites/aceitar

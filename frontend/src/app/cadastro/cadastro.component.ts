@@ -36,6 +36,14 @@ export class CadastroComponent implements OnInit {
   mostrarConfirmarSenha = false;
   carregando = false;
 
+  // "Seu nome no PAT": só aparece em cadastro por convite (o backend não responde fora disso).
+  // Só um nome clicado na sugestão é enviado; o vínculo ainda passa por aprovação do admin.
+  buscaPat = '';
+  sugestoesPat: string[] = [];
+  nomePatSelecionado: string | null = null;
+  buscandoPat = false;
+  private buscaPatTimer?: number;
+
   requisitosSenha = {
     tamanho: false,
     letra: false,
@@ -101,6 +109,44 @@ export class CadastroComponent implements OnInit {
     });
   }
 
+  onBuscaPatChange(): void {
+    this.nomePatSelecionado = null;
+    window.clearTimeout(this.buscaPatTimer);
+
+    const termo = this.buscaPat.trim();
+    if (termo.length < 3) {
+      this.sugestoesPat = [];
+      return;
+    }
+
+    const params: Record<string, string> = { busca: termo };
+    if (this.convite) {
+      params['convite'] = this.convite;
+    } else {
+      params['email'] = this.usuario.email;
+    }
+
+    this.buscaPatTimer = window.setTimeout(() => {
+      this.buscandoPat = true;
+      this.http.get<string[]>('/api/usuarios/responsaveis-pat', { params }).subscribe({
+        next: (lista) => {
+          this.sugestoesPat = lista;
+          this.buscandoPat = false;
+        },
+        error: () => {
+          this.sugestoesPat = [];
+          this.buscandoPat = false;
+        }
+      });
+    }, 300);
+  }
+
+  selecionarNomePat(nome: string): void {
+    this.nomePatSelecionado = nome;
+    this.buscaPat = nome;
+    this.sugestoesPat = [];
+  }
+
   cadastrar() {
     // Com o backend acordando do sleep do Render a primeira resposta demora; sem essa trava
     // um segundo clique reenvia o cadastro e volta "e-mail já cadastrado" por cima do sucesso.
@@ -127,8 +173,16 @@ export class CadastroComponent implements OnInit {
       return;
     }
 
+    const params: Record<string, string> = {};
+    if (this.convite) {
+      params['convite'] = this.convite;
+    }
+    if (this.nomePatSelecionado) {
+      params['nomePat'] = this.nomePatSelecionado;
+    }
+
     this.carregando = true;
-    this.http.post<{ mensagem?: string; acessoDireto?: boolean }>('/api/usuarios/cadastro', this.usuario, { params: this.convite ? { convite: this.convite } : {} })
+    this.http.post<{ mensagem?: string; acessoDireto?: boolean }>('/api/usuarios/cadastro', this.usuario, { params })
       .subscribe({
         next: (response) => {
           if (response?.acessoDireto) {

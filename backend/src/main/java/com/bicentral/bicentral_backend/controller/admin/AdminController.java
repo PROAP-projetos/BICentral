@@ -9,6 +9,7 @@ import com.bicentral.bicentral_backend.dto.admin.AdminUsuarioRequestDTO;
 import com.bicentral.bicentral_backend.dto.admin.ConfiguracaoNotificacaoRequestDTO;
 import com.bicentral.bicentral_backend.dto.admin.GerenteDepartamentoDTO;
 import com.bicentral.bicentral_backend.dto.admin.GerenteDepartamentoRequestDTO;
+import com.bicentral.bicentral_backend.dto.admin.ResponsavelPendenteDTO;
 import com.bicentral.bicentral_backend.dto.admin.UsuarioResponsavelDTO;
 import com.bicentral.bicentral_backend.dto.admin.UsuarioResponsavelRequestDTO;
 import com.bicentral.bicentral_backend.dto.admin.UsuarioResumoDTO;
@@ -127,6 +128,30 @@ public class AdminController {
             @AuthenticationPrincipal UserDetails userDetails) {
         Usuario usuario = usuarioLogado(userDetails);
         adminService.removerResponsavel(usuario.getId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/responsaveis/pendentes")
+    public ResponseEntity<List<ResponsavelPendenteDTO>> listarPendentes(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Usuario usuario = usuarioLogado(userDetails);
+        return ResponseEntity.ok(adminService.listarPendentes(usuario.getId()));
+    }
+
+    @PostMapping("/responsaveis/pendentes/{usuarioId}/aprovar")
+    public ResponseEntity<UsuarioResponsavelDTO> aprovarPendente(
+            @PathVariable Long usuarioId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Usuario usuario = usuarioLogado(userDetails);
+        return ResponseEntity.ok(adminService.aprovarPendente(usuario.getId(), usuarioId));
+    }
+
+    @DeleteMapping("/responsaveis/pendentes/{usuarioId}")
+    public ResponseEntity<Void> recusarPendente(
+            @PathVariable Long usuarioId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Usuario usuario = usuarioLogado(userDetails);
+        adminService.recusarPendente(usuario.getId(), usuarioId);
         return ResponseEntity.noContent().build();
     }
 

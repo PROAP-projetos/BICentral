@@ -6,6 +6,7 @@ import {
   AdminService,
   AdminSistema,
   GerenteDepartamento,
+  ResponsavelPendente,
   UsuarioResponsavel,
   UsuarioResumo
 } from '../services/admin.service';
@@ -35,6 +36,7 @@ export class PainelAdminComponent implements OnInit {
   admins: AdminSistema[] = [];
   gerentes: GerenteDepartamento[] = [];
   responsaveis: UsuarioResponsavel[] = [];
+  pendentes: ResponsavelPendente[] = [];
 
   carregando = true;
   mensagemFeedback = '';
@@ -52,13 +54,15 @@ export class PainelAdminComponent implements OnInit {
       usuarios: this.adminService.listarUsuarios(),
       admins: this.adminService.listarAdmins(),
       gerentes: this.adminService.listarGerentes(),
-      responsaveis: this.adminService.listarResponsaveis()
+      responsaveis: this.adminService.listarResponsaveis(),
+      pendentes: this.adminService.listarPendentes()
     }).subscribe({
-      next: ({ usuarios, admins, gerentes, responsaveis }) => {
+      next: ({ usuarios, admins, gerentes, responsaveis, pendentes }) => {
         this.usuarios = usuarios;
         this.admins = admins;
         this.gerentes = gerentes;
         this.responsaveis = responsaveis;
+        this.pendentes = pendentes;
         this.carregando = false;
       },
       error: () => {

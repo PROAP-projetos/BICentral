@@ -26,10 +26,10 @@ Enquanto o BICentral rodava só em `localhost`, front e back eram "o mesmo lugar
 
 **Causa**: o plano gratuito do Render **desliga o serviço depois de um tempo sem uso**. Quando chega uma requisição depois disso, o Render religa o serviço, e essa primeira leva de tráfego costuma vir com alguma falha (conexão com banco/API de IA ainda "esfriada", timeout etc.) — daí o 500 na primeira tentativa e sucesso na segunda.
 
-**Correção** (parcialmente feita, uma parte ainda pendente):
+**Correção**:
 - **Feito**: o chat do agente agora tenta de novo sozinho, uma vez, quando a resposta parece ser esse tipo de falha (500/502/503/504 ou sem resposta), mostrando "Servidor estava inativo, reconectando..." em vez de já jogar o erro feio pro tester ver.
 - **Feito**: endpoint novo `GET /api/health` no backend (público, não toca banco nem IA) — existe só pra servir de alvo de um "ping" externo.
-- **Pendente**: configurar, em um serviço gratuito tipo [cron-job.org](https://cron-job.org) ou UptimeRobot, um ping em `https://bicentral-backend.onrender.com/api/health` a cada ~10 minutos. Isso mantém o Render "acordado" o tempo todo e faz esse problema quase nunca mais acontecer na prática — mas é uma conta/configuração fora do código, então só quem tem acesso ao Render consegue fazer.
+- **Feito**: monitor no [UptimeRobot](https://uptimerobot.com) (plano gratuito), tipo HTTP(s), chamando `https://bicentral-backend.onrender.com/api/health` a cada 5 minutos. Isso mantém o Render acordado o tempo todo, e o UptimeRobot ainda avisa por e-mail se o backend cair. A conta fica fora do código: precisa ser transferida para o e-mail institucional junto com Render e Supabase. Se o erro 500 da primeira pergunta voltar a aparecer, a primeira coisa a conferir é se o monitor continua ativo.
 
 ## Problema 4 — Qualquer rota direta (`/admin`, `/login`, F5 em qualquer página) dava 404
 
@@ -79,5 +79,5 @@ Confirmado com teste direto na URL ao vivo: `/login` e `/admin` passaram a devol
 |---|---|---|---|
 | 1 | POST via proxy `_redirects` voltava vazio | Limitação do Render (proxy de Static Site) | ✅ Corrigido (chamadas diretas + CORS) |
 | 2 | Preflight `OPTIONS` levava 401 | `SecurityConfig` exigindo login até no preflight | ✅ Corrigido |
-| 3 | Render dorme o backend free tier → 500 | Limitação do plano gratuito do Render | ✅ Front tolera melhor / ⏳ falta configurar o ping externo |
+| 3 | Render dorme o backend free tier → 500 | Limitação do plano gratuito do Render | ✅ Corrigido (retry no front + UptimeRobot pingando `/api/health`) |
 | 4 | Rota direta / F5 dava 404 | Render Static Site não lê `_redirects` | ✅ Corrigido (regra Rewrite no dashboard) |

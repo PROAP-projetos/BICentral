@@ -5,17 +5,21 @@ import com.bicentral.bicentral_backend.exception.RecursoJaExistenteException;
 import com.bicentral.bicentral_backend.model.Usuario;
 import com.bicentral.bicentral_backend.repository.UsuarioRepository;
 import com.bicentral.bicentral_backend.service.auth.UsuarioService;
+import com.bicentral.bicentral_backend.service.admin.AdminService;
 import com.bicentral.bicentral_backend.service.admin.ConvidadoService;
 import com.bicentral.bicentral_backend.service.ia.UsoIaService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -26,6 +30,9 @@ public class UsuarioController {
     private final UsuarioRepository usuarioRepository;
     private final UsoIaService usoIaService;
     private final ConvidadoService convidadoService;
+    private final AdminService adminService;
+
+    private static final Logger log = LoggerFactory.getLogger(UsuarioController.class);
 
     // Enquanto o deploy for só pro período de teste, só quem já foi convidado como
     // tester (ver UsoIaService.emailTesterPendente) consegue completar o cadastro —
@@ -34,11 +41,13 @@ public class UsuarioController {
     @Value("${app.cadastro-restrito-a-testers:true}")
     private boolean cadastroRestritoATesters;
 
-    public UsuarioController(UsuarioService usuarioService, UsuarioRepository usuarioRepository, UsoIaService usoIaService, ConvidadoService convidadoService) {
+    public UsuarioController(UsuarioService usuarioService, UsuarioRepository usuarioRepository, UsoIaService usoIaService,
+            ConvidadoService convidadoService, AdminService adminService) {
         this.usuarioService = usuarioService;
         this.usuarioRepository = usuarioRepository;
         this.usoIaService = usoIaService;
         this.convidadoService = convidadoService;
+        this.adminService = adminService;
     }
 
     @GetMapping("/convite/{token}")
@@ -49,9 +58,25 @@ public class UsuarioController {
                         .body(Map.of("mensagem", "Convite inválido ou já utilizado. Peça um novo convite ao administrador.")));
     }
 
+    // Autocomplete do "seu nome no PAT" no cadastro. O endpoint é público, então só responde
+    // para quem está num cadastro legítimo (convite válido ou e-mail de tester convidado);
+    // fora disso devolve vazio para a lista de nomes de servidores não ficar aberta.
+    @GetMapping("/responsaveis-pat")
+    public ResponseEntity<List<String>> buscarNomesPat(@RequestParam String busca,
+            @RequestParam(required = false) String convite,
+            @RequestParam(required = false) String email) {
+        boolean conviteValido = convite != null && convidadoService.emailDoConvite(convite).isPresent();
+        boolean testerConvidado = email != null && usoIaService.emailTesterPendente(email);
+        if ((!conviteValido && !testerConvidado) || busca == null || busca.trim().length() < 3) {
+            return ResponseEntity.ok(List.of());
+        }
+        return ResponseEntity.ok(adminService.buscarNomesPat(busca, 10));
+    }
+
     @PostMapping("/cadastro")
     public ResponseEntity<?> cadastrarUsuario(@Valid @RequestBody Usuario usuario,
-            @RequestParam(required = false) String convite, HttpServletRequest request) {
+            @RequestParam(required = false) String convite,
+            @RequestParam(required = false) String nomePat, HttpServletRequest request) {
         try {
             String emailDoConvite = convite == null ? null : convidadoService.emailDoConvite(convite).orElse(null);
             if (convite != null && (emailDoConvite == null || !emailDoConvite.equalsIgnoreCase(usuario.getEmail().trim()))) {
@@ -74,6 +99,14 @@ public class UsuarioController {
             usoIaService.promoverPendentesParaTester(cadastrado.getId(), cadastrado.getEmail());
             if (viaConvite) {
                 convidadoService.consumirConvite(convite, cadastrado.getId());
+            }
+            if (nomePat != null && !nomePat.isBlank()) {
+                // Falha aqui não derruba o cadastro: o admin ainda pode vincular manualmente.
+                try {
+                    adminService.registrarPendente(cadastrado.getId(), nomePat);
+                } catch (Exception e) {
+                    log.warn("Falha ao registrar vínculo pendente do usuário {}", cadastrado.getId(), e);
+                }
             }
             Map<String, Object> response = new HashMap<>();
             response.put("mensagem", pularVerificacao

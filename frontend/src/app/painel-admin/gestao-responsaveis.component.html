@@ -4,6 +4,29 @@
     <span class="count">{{ responsaveis.length }} vinculos</span>
   </div>
 
+  <div class="pendentes" *ngIf="pendentes.length > 0">
+    <h3>Aguardando aprovação ({{ pendentes.length }})</h3>
+    <p class="pendentes-hint">Nome do PAT escolhido pela própria pessoa no cadastro. Confira antes de aprovar.</p>
+
+    <div class="pendente-row" *ngFor="let p of pendentes">
+      <div class="person-cell">
+        <span class="avatar">{{ (p.usuarioNome || p.usuarioId).toString().slice(0, 1) | uppercase }}</span>
+        <div>
+          <strong>{{ p.usuarioNome || ('Usuario ' + p.usuarioId) }}</strong>
+          <span>{{ p.usuarioEmail || 'Sem e-mail encontrado' }}</span>
+        </div>
+      </div>
+      <div class="pendente-nome">
+        → {{ p.nomeResponsavel }}
+        <span class="pendente-alerta" *ngIf="p.vinculadoA">Esse nome já está vinculado à conta {{ p.vinculadoA }}</span>
+      </div>
+      <div class="actions-col">
+        <button class="btn btn-primary btn-sm" type="button" (click)="aprovar(p)" [disabled]="salvando">Aprovar</button>
+        <button class="btn-icon btn-danger-icon" type="button" (click)="recusar(p)" [disabled]="salvando">Recusar</button>
+      </div>
+    </div>
+  </div>
+
   <form class="form-compact" (ngSubmit)="adicionar()">
     <select [(ngModel)]="usuarioId" name="responsavelUsuario" required>
       <option [ngValue]="null">Selecione um usuario</option>

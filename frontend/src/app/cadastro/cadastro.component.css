@@ -148,6 +148,49 @@ input[type="email"][readonly] {
   content: "✓ ";
 }
 
+.busca-pat {
+  position: relative;
+}
+
+.busca-pat-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  padding: 0.35rem;
+}
+
+.busca-pat-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.5rem;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  font-size: 0.9rem;
+  color: #334155;
+  cursor: pointer;
+}
+
+.busca-pat-option:hover {
+  background: #f1f5f9;
+}
+
+.busca-pat-hint {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: #64748b;
+}
+
 .email-travado-aviso {
   margin: 6px 0 0;
   font-size: 0.82rem;

@@ -27,6 +27,25 @@
           Esse cadastro é só pro e-mail convidado — não é possível trocar. Se esse não for o seu e-mail, peça pra um admin te convidar com o e-mail certo.
         </p>
       </div>
+      <div class="form-group" *ngIf="emailTravado">
+        <label for="nomePat">Seu nome no PAT (opcional)</label>
+        <div class="busca-pat">
+          <input type="text" id="nomePat" [(ngModel)]="buscaPat" name="nomePat" autocomplete="off"
+            placeholder="Digite seu nome como aparece nas tarefas" (ngModelChange)="onBuscaPatChange()">
+          <div class="busca-pat-panel" *ngIf="sugestoesPat.length > 0">
+            <button type="button" class="busca-pat-option" *ngFor="let nome of sugestoesPat" (click)="selecionarNomePat(nome)">
+              {{ nome }}
+            </button>
+          </div>
+        </div>
+        <p class="busca-pat-hint" *ngIf="buscandoPat">Buscando...</p>
+        <p class="busca-pat-hint" *ngIf="!buscandoPat && buscaPat.trim().length >= 3 && sugestoesPat.length === 0 && !nomePatSelecionado">
+          Nenhum nome encontrado. Pode deixar em branco; um administrador faz o vínculo depois.
+        </p>
+        <p class="busca-pat-hint" *ngIf="!buscaPat.trim() || nomePatSelecionado">
+          Escolha seu nome na lista. Assim o proIAp sabe quais são as suas tarefas. Um administrador confirma o vínculo.
+        </p>
+      </div>
       <div class="form-group">
         <label for="password">Senha</label>
         <div class="password-field">

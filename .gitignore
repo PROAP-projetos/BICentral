@@ -50,6 +50,7 @@ docs/manual-admin.md
 backend/docs/regras-de-negocio.md
 # Qualquer doc de TCC fica fora do repositório
 docs/tcc*
+docs/manual-tecnico/
 
 # --- Sincronização manual UFT (guarda token/payload da API local, nunca subir) ---
 backend/sync-data/

@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService, UsuarioResponsavel, UsuarioResumo } from '../services/admin.service';
+import { AdminService, ResponsavelPendente, UsuarioResponsavel, UsuarioResumo } from '../services/admin.service';
 
 @Component({
   selector: 'app-gestao-responsaveis',
@@ -13,6 +13,7 @@ import { AdminService, UsuarioResponsavel, UsuarioResumo } from '../services/adm
 export class GestaoResponsaveisComponent {
   @Input() responsaveis: UsuarioResponsavel[] = [];
   @Input() usuarios: UsuarioResumo[] = [];
+  @Input() pendentes: ResponsavelPendente[] = [];
   @Output() alterado = new EventEmitter<string>();
 
   usuarioId: number | null = null;
@@ -71,6 +72,38 @@ export class GestaoResponsaveisComponent {
       error: () => {
         this.salvando = false;
         this.alterado.emit('Erro ao adicionar vinculo de responsavel.');
+      }
+    });
+  }
+
+  aprovar(pendente: ResponsavelPendente): void {
+    if (this.salvando) return;
+
+    this.salvando = true;
+    this.adminService.aprovarPendente(pendente.usuarioId).subscribe({
+      next: () => {
+        this.salvando = false;
+        this.alterado.emit('Vinculo aprovado.');
+      },
+      error: () => {
+        this.salvando = false;
+        this.alterado.emit('Erro ao aprovar vinculo.');
+      }
+    });
+  }
+
+  recusar(pendente: ResponsavelPendente): void {
+    if (this.salvando) return;
+
+    this.salvando = true;
+    this.adminService.recusarPendente(pendente.usuarioId).subscribe({
+      next: () => {
+        this.salvando = false;
+        this.alterado.emit('Pedido de vinculo recusado.');
+      },
+      error: () => {
+        this.salvando = false;
+        this.alterado.emit('Erro ao recusar pedido de vinculo.');
       }
     });
   }
