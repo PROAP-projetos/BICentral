@@ -3,6 +3,7 @@ package com.bicentral.bicentral_backend.security;
 import com.bicentral.bicentral_backend.model.Usuario;
 import com.bicentral.bicentral_backend.repository.UsuarioRepository;
 import com.bicentral.bicentral_backend.service.auth.JwtService;
+import com.bicentral.bicentral_backend.service.admin.ConvidadoService;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -26,10 +27,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger logger = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepository;
+    private final ConvidadoService convidadoService;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UsuarioRepository usuarioRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, UsuarioRepository usuarioRepository, ConvidadoService convidadoService) {
         this.jwtService = jwtService;
         this.usuarioRepository = usuarioRepository;
+        this.convidadoService = convidadoService;
     }
 
     @Override
@@ -63,7 +66,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            if (jwtService.isTokenValid(token, usuario) && usuario.isEnabled()) {
+            if (jwtService.isTokenValid(token, usuario) && usuario.isEnabled() && !convidadoService.acessoExpirado(usuario.getId())) {
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(usuario, null, usuario.getAuthorities());
 

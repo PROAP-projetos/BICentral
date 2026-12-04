@@ -18,6 +18,7 @@ import { GestaoTestersComponent } from './painel-admin/gestao-testers.component'
 import { GestaoConvidadosComponent } from './painel-admin/gestao-convidados.component';
 import { SuporteComponent } from './suporte/suporte.component';
 import { VerificacaoComponent } from './verificacao/verificacao.component';
+import { SolicitacaoConvidadoComponent } from './solicitacao-convidado/solicitacao-convidado.component';
 
 import { adminGuard } from './admin.guard';
 import { authGuard } from './auth.guard';
@@ -29,6 +30,7 @@ export const routes: Routes = [
   // Auth
   { path: 'login', component: LoginComponent },
   { path: 'cadastro', component: CadastroComponent },
+  { path: 'solicitar-acesso', component: SolicitacaoConvidadoComponent },
   { path: 'esqueci-senha', component: EsqueciSenhaComponent },
   { path: 'redefinir-senha', component: RedefinirSenhaComponent },
   { path: 'verificar-email', component: VerificacaoComponent },

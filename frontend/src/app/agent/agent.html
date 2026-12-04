@@ -552,7 +552,7 @@
         <p class="disclaimer">O proIAp pode cometer erros. Não informe CPF nem dados sensíveis. <button type="button" class="link-termo" (click)="termoUsoAberto = true">Termo de uso</button></p>
 
         <!-- Barra de uso do teste com o time — estimativa, a trava de verdade é o limite da OpenAI -->
-        <div class="uso-ia-barra" *ngIf="usoIa && usoIa.souTester" [title]="'Estimativa — a trava real é o limite configurado na OpenAI'">
+    <div class="uso-ia-barra" *ngIf="usoIa && (usoIa.souTester || usoIa.souConvidado)" [title]="'Estimativa — a trava real é o limite configurado na OpenAI'">
           <div class="uso-ia-trilho">
             <div class="uso-ia-preenchido" [class.critico]="usoIaCritico" [style.width.%]="usoIaPercentual"></div>
           </div>

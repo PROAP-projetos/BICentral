@@ -58,3 +58,4 @@ backend/sync-data/
 # --- Claude Code (config/memória local, não é pra subir) ---
 CLAUDE.md
 .claude/
+docs/plano-fechamento.md

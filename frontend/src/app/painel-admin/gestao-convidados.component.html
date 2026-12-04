@@ -31,6 +31,18 @@
   </div>
 
   <section class="card" *ngIf="!carregando">
+    <div class="card-header"><h2>Pedidos de acesso</h2><span class="count">{{ solicitacoes.length }} pendentes</span></div>
+    <div class="form-compact">
+      <label>Limite por convidado (US$)<input type="number" min="0.01" max="100" step="0.05" [(ngModel)]="limitePadrao" name="limitePadrao"></label>
+      <label>Duração (dias)<input type="number" min="1" max="365" [(ngModel)]="diasPadrao" name="diasPadrao"></label>
+    </div>
+    <div class="table-row" *ngFor="let s of solicitacoes">
+      <div><strong>{{ s.nome }} · {{ s.email }}</strong><p>{{ s.justificativa }}</p></div>
+      <button class="btn btn-primary btn-sm" (click)="aprovar(s)" [disabled]="salvando">Aprovar e enviar convite</button>
+    </div>
+  </section>
+
+  <section class="card" *ngIf="!carregando">
     <div class="card-header">
       <h2>Convidados</h2>
       <span class="count">{{ convidados.length }} total</span>
@@ -67,9 +79,9 @@
           </div>
         </div>
 
-        <span class="pendente-texto" *ngIf="c.pendente; else ativo">Vira convidado assim que se cadastrar e verificar o e-mail</span>
+        <span class="pendente-texto" *ngIf="c.pendente; else ativo">Convite enviado · limite US${{ c.limite }} · até {{ c.expiraEm | date:'dd/MM/yy' }}</span>
         <ng-template #ativo>
-          <span class="ativo-texto">Ativo</span>
+          <span class="ativo-texto" [class.pendente-texto]="c.expirado">{{ c.expirado ? 'Expirado' : 'Ativo' }} · US${{ c.gasto.toFixed(2) }} / US${{ c.limite }} · expira {{ c.expiraEm | date:'dd/MM/yy' }}</span>
         </ng-template>
 
         <div class="actions-col">

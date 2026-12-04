@@ -25,6 +25,8 @@ import java.util.Map;
 public class ConvidadoController {
 
     public record EmailRequestDTO(String email) {}
+    public record SolicitacaoRequestDTO(String email, String nome, String justificativa) {}
+    public record AprovacaoRequestDTO(String email, Double limite, Integer dias) {}
 
     private final ConvidadoService convidadoService;
     private final UsuarioService usuarioService;
@@ -40,6 +42,25 @@ public class ConvidadoController {
     public List<ConvidadoDTO> listar(@AuthenticationPrincipal UserDetails userDetails) {
         exigirAdmin(userDetails);
         return convidadoService.listar();
+    }
+
+    @PostMapping("/solicitar")
+    public Map<String,String> solicitar(@RequestBody SolicitacaoRequestDTO request) {
+        convidadoService.solicitar(request.email(), request.nome(), request.justificativa());
+        return Map.of("mensagem", "Solicita\u00e7\u00e3o recebida. Seu pedido ser\u00e1 analisado antes da libera\u00e7\u00e3o do acesso.");
+    }
+
+    @GetMapping("/solicitacoes")
+    public List<ConvidadoService.SolicitacaoDTO> solicitacoes(@AuthenticationPrincipal UserDetails userDetails) {
+        exigirAdmin(userDetails);
+        return convidadoService.listarSolicitacoes();
+    }
+
+    @PostMapping("/aprovar")
+    public Map<String,String> aprovar(@AuthenticationPrincipal UserDetails userDetails, @RequestBody AprovacaoRequestDTO request) {
+        exigirAdmin(userDetails);
+        convidadoService.aprovarSolicitacao(request.email(), request.limite(), request.dias());
+        return Map.of("mensagem", "Solicita\u00e7\u00e3o aprovada; convite enviado com limite e prazo definidos.");
     }
 
     @PostMapping

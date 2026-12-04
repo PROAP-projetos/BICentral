@@ -152,10 +152,8 @@ public class UsoIaService {
     }
 
     public boolean deveBloquear(Long usuarioId) {
-        if (!ehTester(usuarioId)) {
-            return false;
-        }
-        return custoDoUsuario(usuarioId) >= limiteDoUsuario(usuarioId);
+        if (ehTester(usuarioId)) return custoDoUsuario(usuarioId) >= limiteDoUsuario(usuarioId);
+        return ehConvidadoAtivo(usuarioId) && custoDoUsuario(usuarioId) >= limiteConvidadoPublico(usuarioId);
     }
 
     /** Limite individual do tester, ou o padrão global se nunca foi customizado (limite_dolares NULL). */
@@ -169,6 +167,16 @@ public class UsoIaService {
                 "SELECT limite_dolares FROM testers_proiap WHERE usuario_id = ?",
                 rs -> rs.next() ? rs.getBigDecimal(1) : null, usuarioId);
         return limite != null ? limite.doubleValue() : LIMITE_DOLARES;
+    }
+
+    private boolean ehConvidadoAtivo(Long usuarioId) {
+        Integer total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM usuarios_convidados WHERE usuario_id=? AND (expira_em IS NULL OR expira_em>NOW())", Integer.class, usuarioId);
+        return total != null && total > 0;
+    }
+
+    public double limiteConvidadoPublico(Long usuarioId) {
+        BigDecimal limite = jdbcTemplate.query("SELECT limite_dolares FROM usuarios_convidados WHERE usuario_id=? AND (expira_em IS NULL OR expira_em>NOW())", rs -> rs.next() ? rs.getBigDecimal(1) : null, usuarioId);
+        return limite == null ? 0.25 : limite.doubleValue();
     }
 
     // null reseta pro padrão global; admin only (ver UsoIaController).

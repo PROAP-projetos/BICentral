@@ -220,12 +220,16 @@
   font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--text-secondary);
-  background: var(--bg-sidebar-hover);
+  color: #6b4e00;
+  background: #ffe48a;
   border-radius: 999px;
   padding: 1px 6px;
   margin-left: 1px;
   align-self: center;
+}
+.dark-theme .versao-badge {
+  color: #ffe48a;
+  background: #4a3c10;
 }
 
 .sidebar-collapse-btn {

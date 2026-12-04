@@ -174,6 +174,9 @@ public class UsuarioController {
                     .orElseThrow(() -> new RuntimeException("Erro ao recuperar dados do usuário."));
 
             Map<String, Object> response = new HashMap<>();
+            if (convidadoService.acessoExpirado(usuario.getId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("mensagem", "O prazo do acesso como convidado terminou."));
+            }
             response.put("token", token);
             response.put("username", usuario.getNomeExibicao());
             response.put("id", usuario.getId().toString());

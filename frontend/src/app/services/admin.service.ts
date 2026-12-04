@@ -70,7 +70,13 @@ export interface Convidado {
   email: string | null;
   criadoEm: string;
   pendente: boolean;
+  gasto: number;
+  limite: number;
+  expiraEm: string | null;
+  expirado: boolean;
 }
+
+export interface SolicitacaoConvidado { email: string; nome: string; justificativa: string; criadoEm: string; }
 
 export interface ConvidadoAdicionadoResponse {
   pendente: boolean;
@@ -236,6 +242,14 @@ export class AdminService {
 
   listarConvidados(): Observable<Convidado[]> {
     return this.http.get<Convidado[]>('/api/admin/convidados');
+  }
+
+  listarSolicitacoesConvidados(): Observable<SolicitacaoConvidado[]> {
+    return this.http.get<SolicitacaoConvidado[]>('/api/admin/convidados/solicitacoes');
+  }
+
+  aprovarSolicitacaoConvidado(email: string, limite: number, dias: number): Observable<unknown> {
+    return this.http.post('/api/admin/convidados/aprovar', { email, limite, dias });
   }
 
   adicionarConvidado(email: string): Observable<ConvidadoAdicionadoResponse> {

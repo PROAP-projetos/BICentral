@@ -4,6 +4,7 @@ import com.bicentral.bicentral_backend.dto.ia.TesterProiapDTO;
 import com.bicentral.bicentral_backend.dto.ia.UsoIaResponseDTO;
 import com.bicentral.bicentral_backend.model.Usuario;
 import com.bicentral.bicentral_backend.service.admin.AdminService;
+import com.bicentral.bicentral_backend.service.admin.ConvidadoService;
 import com.bicentral.bicentral_backend.service.auth.EmailService;
 import com.bicentral.bicentral_backend.service.auth.UsuarioService;
 import com.bicentral.bicentral_backend.service.ia.UsoIaService;
@@ -30,19 +31,23 @@ public class UsoIaController {
     private final UsuarioService usuarioService;
     private final AdminService adminService;
     private final EmailService emailService;
+    private final ConvidadoService convidadoService;
 
-    public UsoIaController(UsoIaService usoIaService, UsuarioService usuarioService, AdminService adminService, EmailService emailService) {
+    public UsoIaController(UsoIaService usoIaService, UsuarioService usuarioService, AdminService adminService, EmailService emailService, ConvidadoService convidadoService) {
         this.usoIaService = usoIaService;
         this.usuarioService = usuarioService;
         this.adminService = adminService;
         this.emailService = emailService;
+        this.convidadoService = convidadoService;
     }
 
     @GetMapping
     public UsoIaResponseDTO consultarUso(@AuthenticationPrincipal UserDetails userDetails) {
         Usuario usuario = usuarioService.buscarPorEmail(userDetails.getUsername());
         boolean souTester = usoIaService.ehTester(usuario.getId());
-        return new UsoIaResponseDTO(usoIaService.custoDoUsuario(usuario.getId()), usoIaService.limiteDoUsuario(usuario.getId()), souTester);
+        boolean convidado = convidadoService.ehConvidado(usuario.getId());
+        double limite = souTester ? usoIaService.limiteDoUsuario(usuario.getId()) : (convidado ? usoIaService.limiteConvidadoPublico(usuario.getId()) : 0);
+        return new UsoIaResponseDTO(usoIaService.custoDoUsuario(usuario.getId()), limite, souTester, convidado);
     }
 
     @GetMapping("/interacoes")

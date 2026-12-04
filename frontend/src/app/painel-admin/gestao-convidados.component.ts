@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { AdminService, Convidado } from '../services/admin.service';
+import { AdminService, Convidado, SolicitacaoConvidado } from '../services/admin.service';
 
 @Component({
   selector: 'app-gestao-convidados',
@@ -28,6 +28,9 @@ import { AdminService, Convidado } from '../services/admin.service';
 })
 export class GestaoConvidadosComponent implements OnInit {
   convidados: Convidado[] = [];
+  solicitacoes: SolicitacaoConvidado[] = [];
+  limitePadrao = 0.25;
+  diasPadrao = 14;
   email = '';
   carregando = true;
   salvando = false;
@@ -51,6 +54,16 @@ export class GestaoConvidadosComponent implements OnInit {
         this.carregando = false;
         this.aviso('Erro ao carregar os convidados.', 'erro');
       }
+    });
+    this.adminService.listarSolicitacoesConvidados().subscribe({ next: v => this.solicitacoes = v });
+  }
+
+  aprovar(s: SolicitacaoConvidado): void {
+    if (this.salvando) return;
+    this.salvando = true;
+    this.adminService.aprovarSolicitacaoConvidado(s.email, this.limitePadrao, this.diasPadrao).subscribe({
+      next: () => { this.salvando = false; this.aviso('Aprovado. Convite enviado por e-mail.', 'sucesso'); this.carregar(); },
+      error: err => { this.salvando = false; this.aviso(err?.error?.mensagem || 'Falha ao aprovar.', 'erro'); }
     });
   }
 

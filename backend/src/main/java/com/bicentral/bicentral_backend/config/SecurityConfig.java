@@ -37,6 +37,7 @@ public class SecurityConfig {
             "/api/usuarios/responsaveis-pat",
             "/api/usuarios/esqueci-senha",
             "/api/usuarios/redefinir-senha",
+            "/api/admin/convidados/solicitar",
             "/auth/**", //removi api/convites/aceitar
             "/error",
             "/favicon.ico",

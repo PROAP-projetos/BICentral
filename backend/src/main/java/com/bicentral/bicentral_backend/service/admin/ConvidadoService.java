@@ -20,7 +20,9 @@ import java.util.Optional;
 @Service
 public class ConvidadoService {
 
-    public record ConvidadoDTO(Long usuarioId, String nome, String email, OffsetDateTime criadoEm, boolean pendente) {}
+    public record ConvidadoDTO(Long usuarioId, String nome, String email, OffsetDateTime criadoEm, boolean pendente,
+            Double gasto, Double limite, OffsetDateTime expiraEm, boolean expirado) {}
+    public record SolicitacaoDTO(String email, String nome, String justificativa, OffsetDateTime criadoEm) {}
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -53,6 +55,18 @@ public class ConvidadoService {
             """);
         jdbcTemplate.execute("ALTER TABLE convidados_pendentes ADD COLUMN IF NOT EXISTS token TEXT");
         jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS convidados_pendentes_token_key ON convidados_pendentes (token)");
+        jdbcTemplate.execute("ALTER TABLE usuarios_convidados ADD COLUMN IF NOT EXISTS limite_dolares NUMERIC(10,2) NOT NULL DEFAULT 0.25");
+        jdbcTemplate.execute("ALTER TABLE usuarios_convidados ADD COLUMN IF NOT EXISTS expira_em TIMESTAMPTZ");
+        jdbcTemplate.execute("ALTER TABLE convidados_pendentes ADD COLUMN IF NOT EXISTS limite_dolares NUMERIC(10,2) NOT NULL DEFAULT 0.25");
+        jdbcTemplate.execute("ALTER TABLE convidados_pendentes ADD COLUMN IF NOT EXISTS expira_em TIMESTAMPTZ");
+        jdbcTemplate.update("UPDATE usuarios_convidados SET expira_em=NOW() + INTERVAL '14 days' WHERE expira_em IS NULL");
+        jdbcTemplate.update("UPDATE convidados_pendentes SET expira_em=NOW() + INTERVAL '14 days' WHERE expira_em IS NULL");
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS solicitacoes_convidado (
+                email TEXT PRIMARY KEY, nome TEXT NOT NULL, justificativa TEXT NOT NULL,
+                criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """);
     }
 
     public boolean ehConvidado(Long usuarioId) {
@@ -66,12 +80,18 @@ public class ConvidadoService {
 
     // O link do convite carrega um token, não o e-mail: quem recebe não consegue trocar o e-mail
     // na URL, e só quem abriu o e-mail convidado tem o token (por isso não precisa verificar o e-mail).
+    public boolean acessoExpirado(Long usuarioId) {
+        if (usuarioId == null) return false;
+        Integer total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM usuarios_convidados WHERE usuario_id=? AND expira_em IS NOT NULL AND expira_em<=NOW()", Integer.class, usuarioId);
+        return total != null && total > 0;
+    }
+
     public Optional<String> emailDoConvite(String token) {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
         List<String> emails = jdbcTemplate.queryForList(
-                "SELECT email FROM convidados_pendentes WHERE token = ?", String.class, token.trim());
+                "SELECT email FROM convidados_pendentes WHERE token = ? AND (expira_em IS NULL OR expira_em > NOW())", String.class, token.trim());
         return emails.stream().findFirst();
     }
 
@@ -105,20 +125,58 @@ public class ConvidadoService {
 
     public List<ConvidadoDTO> listar() {
         return jdbcTemplate.query("""
-            (SELECT c.usuario_id AS usuario_id, u.username AS nome, u.email AS email,
-                    c.criado_em AS criado_em, false AS pendente
-             FROM usuarios_convidados c
-             LEFT JOIN usuario u ON u.id = c.usuario_id)
+            SELECT c.usuario_id, u.username AS nome, u.email,
+                   c.criado_em, false AS pendente, c.limite_dolares AS limite,
+                   c.expira_em, (c.expira_em IS NOT NULL AND c.expira_em <= NOW()) AS expirado,
+                   COALESCE((SELECT SUM(l.custo_estimado) FROM interacao_ia_log l WHERE l.usuario_id=c.usuario_id),0)::double precision AS gasto
+            FROM usuarios_convidados c LEFT JOIN usuario u ON u.id=c.usuario_id
             UNION ALL
-            (SELECT NULL::bigint, NULL::text, p.email, p.criado_em, true
-             FROM convidados_pendentes p)
-            ORDER BY pendente, nome NULLS LAST, email
+            SELECT NULL::bigint, NULL::text, p.email, p.criado_em, true, p.limite_dolares,
+                   p.expira_em, (p.expira_em IS NOT NULL AND p.expira_em <= NOW()), 0::double precision
+            FROM convidados_pendentes p ORDER BY pendente, nome NULLS LAST, email
             """, (rs, rowNum) -> new ConvidadoDTO(
                 (Long) rs.getObject("usuario_id"),
                 rs.getString("nome"),
                 rs.getString("email"),
                 rs.getObject("criado_em", OffsetDateTime.class),
-                rs.getBoolean("pendente")));
+                rs.getBoolean("pendente"), rs.getDouble("gasto"), rs.getDouble("limite"),
+                rs.getObject("expira_em", OffsetDateTime.class), rs.getBoolean("expirado")));
+    }
+
+    public List<SolicitacaoDTO> listarSolicitacoes() {
+        return jdbcTemplate.query("SELECT email,nome,justificativa,criado_em FROM solicitacoes_convidado ORDER BY criado_em",
+                (rs, n) -> new SolicitacaoDTO(rs.getString("email"), rs.getString("nome"), rs.getString("justificativa"), rs.getObject("criado_em", OffsetDateTime.class)));
+    }
+
+    public void solicitar(String email, String nome, String justificativa) {
+        if (email == null || !email.matches("(?i)^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$") || nome == null || nome.isBlank()
+                || justificativa == null || justificativa.isBlank() || justificativa.length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe nome, e-mail válido e motivo da solicitação (até 1000 caracteres).");
+        }
+        jdbcTemplate.update("INSERT INTO solicitacoes_convidado(email,nome,justificativa,criado_em) VALUES(LOWER(?),?,?,NOW()) ON CONFLICT(email) DO UPDATE SET nome=EXCLUDED.nome, justificativa=EXCLUDED.justificativa, criado_em=NOW()",
+                email.trim(), nome.trim(), justificativa.trim());
+    }
+
+    @Transactional
+    public void aprovarSolicitacao(String email, Double limite, Integer dias) {
+        if (limite == null || limite <= 0 || limite > 100 || dias == null || dias < 1 || dias > 365) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Defina um limite entre US$ 0,01 e US$ 100 e prazo entre 1 e 365 dias.");
+        }
+        String normalized = email.trim().toLowerCase();
+        jdbcTemplate.update("DELETE FROM solicitacoes_convidado WHERE email=?", normalized);
+        Map<String,Object> usuario;
+        try { usuario = jdbcTemplate.queryForMap("SELECT id,username FROM usuario WHERE LOWER(email)=LOWER(?)", normalized); }
+        catch (EmptyResultDataAccessException e) { usuario = null; }
+        OffsetDateTime expiry = OffsetDateTime.now().plusDays(dias);
+        if (usuario == null) {
+            String token=gerarToken();
+            jdbcTemplate.update("INSERT INTO convidados_pendentes(email,token,limite_dolares,expira_em) VALUES(LOWER(?),?,?,?) ON CONFLICT(email) DO UPDATE SET token=EXCLUDED.token, criado_em=NOW(), limite_dolares=EXCLUDED.limite_dolares, expira_em=EXCLUDED.expira_em", normalized,token,limite,expiry);
+            emailService.sendConvidadoEmailAsync(normalized,null,linkCadastro(token));
+        } else {
+            Long id=((Number)usuario.get("id")).longValue();
+            jdbcTemplate.update("INSERT INTO usuarios_convidados(usuario_id,limite_dolares,expira_em) VALUES(?,?,?) ON CONFLICT(usuario_id) DO UPDATE SET limite_dolares=EXCLUDED.limite_dolares,expira_em=EXCLUDED.expira_em",id,limite,expiry);
+            emailService.sendConvidadoEmailAsync(normalized,(String)usuario.get("username"),linkBase()+"/agente");
+        }
     }
 
     @Transactional
@@ -138,8 +196,8 @@ public class ConvidadoService {
         if (usuario == null) {
             String token = gerarToken();
             jdbcTemplate.update(
-                    "INSERT INTO convidados_pendentes (email, token) VALUES (LOWER(?), ?) "
-                            + "ON CONFLICT (email) DO UPDATE SET token = EXCLUDED.token, criado_em = NOW()",
+                    "INSERT INTO convidados_pendentes (email, token, limite_dolares, expira_em) VALUES (LOWER(?), ?, 0.25, NOW() + INTERVAL '14 days') "
+                            + "ON CONFLICT (email) DO UPDATE SET token = EXCLUDED.token, criado_em = NOW(), limite_dolares=0.25, expira_em=NOW() + INTERVAL '14 days'",
                     emailNormalizado, token);
             emailService.sendConvidadoEmailAsync(emailNormalizado, null, linkCadastro(token));
             return false;
@@ -147,7 +205,7 @@ public class ConvidadoService {
 
         Long usuarioId = ((Number) usuario.get("id")).longValue();
         jdbcTemplate.update(
-                "INSERT INTO usuarios_convidados (usuario_id) VALUES (?) ON CONFLICT (usuario_id) DO NOTHING", usuarioId);
+                "INSERT INTO usuarios_convidados (usuario_id,limite_dolares,expira_em) VALUES (?,0.25,NOW() + INTERVAL '14 days') ON CONFLICT (usuario_id) DO UPDATE SET limite_dolares=0.25, expira_em=NOW() + INTERVAL '14 days'", usuarioId);
         jdbcTemplate.update("DELETE FROM convidados_pendentes WHERE LOWER(email) = LOWER(?)", emailNormalizado);
         emailService.sendConvidadoEmailAsync(emailNormalizado, (String) usuario.get("username"), linkBase() + "/agente");
         return true;
@@ -158,11 +216,12 @@ public class ConvidadoService {
         if (token == null || usuarioId == null) {
             return;
         }
-        int removidos = jdbcTemplate.update("DELETE FROM convidados_pendentes WHERE token = ?", token.trim());
-        if (removidos > 0) {
-            jdbcTemplate.update(
-                    "INSERT INTO usuarios_convidados (usuario_id) VALUES (?) ON CONFLICT (usuario_id) DO NOTHING", usuarioId);
-        }
+        List<Map<String,Object>> dados = jdbcTemplate.queryForList("SELECT limite_dolares,expira_em FROM convidados_pendentes WHERE token=?", token.trim());
+        if (dados.isEmpty()) return;
+        Map<String,Object> convite = dados.get(0);
+        jdbcTemplate.update("INSERT INTO usuarios_convidados (usuario_id,limite_dolares,expira_em) VALUES (?,?,?) ON CONFLICT(usuario_id) DO NOTHING",
+                usuarioId, convite.get("limite_dolares"), convite.get("expira_em"));
+        jdbcTemplate.update("DELETE FROM convidados_pendentes WHERE token=?", token.trim());
     }
 
     @Transactional

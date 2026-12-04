@@ -95,6 +95,7 @@ export interface UsoIa {
   gastoTotal: number;
   limite: number;
   souTester: boolean;
+  souConvidado: boolean;
 }
 
 export interface SessaoResumo {

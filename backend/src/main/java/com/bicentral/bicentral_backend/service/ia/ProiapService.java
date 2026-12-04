@@ -92,7 +92,7 @@ public class ProiapService {
 
         if (usoIaService.deveBloquear(usuarioId)) {
             return new RespostaTextualDTO(
-                    "Esse teste atingiu o limite de uso combinado com o time. Muito obrigada por testar! 💙",
+                    "O limite de uso de IA deste acesso foi atingido. Obrigada por participar da avaliação! 💙",
                     null, false, List.of(), null, false);
         }
 
