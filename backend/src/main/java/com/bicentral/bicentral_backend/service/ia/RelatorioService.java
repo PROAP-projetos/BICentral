@@ -2,6 +2,7 @@ package com.bicentral.bicentral_backend.service.ia;
 
 import com.bicentral.bicentral_backend.service.ia.lgpd.LogSemNome;
 import com.bicentral.bicentral_backend.service.admin.ConvidadoService;
+import dev.langchain4j.service.Result;
 import org.apache.poi.xwpf.usermodel.*;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -21,6 +22,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.bicentral.bicentral_backend.dto.relatorio.AcaoAnalisadaDTO;
@@ -81,11 +84,13 @@ public class RelatorioService {
     private RelatorioService self;
 
     private final ConvidadoService convidadoService;
+    private final UsoIaService usoIaService;
 
-    public RelatorioService(JdbcTemplate jdbcTemplate, AgenteRelatorio agenteRelatorio, ConvidadoService convidadoService) {
+    public RelatorioService(JdbcTemplate jdbcTemplate, AgenteRelatorio agenteRelatorio, ConvidadoService convidadoService, UsoIaService usoIaService) {
         this.jdbcTemplate = jdbcTemplate;
         this.agenteRelatorio = agenteRelatorio;
         this.convidadoService = convidadoService;
+        this.usoIaService = usoIaService;
     }
 
     private boolean podeVerTarefas(Long relatorioId, String departamento) {
@@ -146,6 +151,9 @@ public class RelatorioService {
     }
 
     public Long solicitarRelatorio(Long usuarioId, String departamento, String tipo, String formato, boolean mostrarNomeAcao, String ordenacao, boolean incluirTarefas, List<String> secoes, String marcador) {
+        if (usoIaService.deveBloquear(usuarioId)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "O limite de uso de IA deste acesso foi atingido.");
+        }
         // PDI hoje só tem uma carga estática/manual, não a integração real da API, que ainda não
         // foi ligada. Força PAT aqui pra fechar TODA entrada possível (chat, e também o endpoint
         // REST direto em RelatorioController, que aceita "tipo" livre) — sem isso o chat já
@@ -195,11 +203,12 @@ public class RelatorioService {
         return encontrados.isEmpty() ? null : encontrados.get(0);
     }
 
-    public Map<String, Object> buscarStatus(Long id) {
-        return jdbcTemplate.queryForMap(
-            "SELECT id, status, arquivo_url, mensagem_erro, departamento, tipo, COALESCE(formato, 'DOCX') AS formato, criado_em, concluido_em FROM relatorios_gerados WHERE id = ?",
-            id
-        );
+    public Map<String, Object> buscarStatus(Long id, Long usuarioId) {
+        List<Map<String, Object>> linhas = jdbcTemplate.queryForList(
+            "SELECT id, status, arquivo_url, mensagem_erro, departamento, tipo, COALESCE(formato, 'DOCX') AS formato, criado_em, concluido_em FROM relatorios_gerados WHERE id = ? AND usuario_id = ?",
+            id, usuarioId);
+        if (linhas.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Relatório não encontrado.");
+        return linhas.get(0);
     }
 
     public boolean excluirRelatorio(Long id, Long usuarioId) {
@@ -293,7 +302,11 @@ public class RelatorioService {
             boolean verTarefas = podeVerTarefas(id, departamento);
             DadosQuantitativosRelatorio dados = montarDadosQuantitativos(departamento, tipo, ordenacaoEfetiva, marcador);
             String prompt = montarPromptParaIA(departamento, tipo, dados.piores());
-            RelatorioConteudoIADTO conteudo = agenteRelatorio.gerarConteudoRelatorio(prompt);
+            Result<RelatorioConteudoIADTO> resultadoIa = agenteRelatorio.gerarConteudoRelatorio(prompt);
+            RelatorioConteudoIADTO conteudo = resultadoIa.content();
+            Long usuarioRelatorio = jdbcTemplate.queryForObject("SELECT usuario_id FROM relatorios_gerados WHERE id=?", Long.class, id);
+            usoIaService.registrarUso(usuarioRelatorio, "relatorio-" + id, prompt,
+                    MAPPER.writeValueAsString(conteudo), resultadoIa.tokenUsage());
 
             RelatorioEstruturadoDTO estruturado = new RelatorioEstruturadoDTO(
                     departamento,
@@ -405,6 +418,9 @@ public class RelatorioService {
 
     /** @return id do relatório se autorizado, ou lança IllegalStateException com o motivo se não. */
     public Long solicitarRelatorioPessoa(Long usuarioId, String nomePessoa, String formato) {
+        if (usoIaService.deveBloquear(usuarioId)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "O limite de uso de IA deste acesso foi atingido.");
+        }
         // "meu relatório" não deve exigir confirmar o próprio nome — resolve direto por usuario_responsavel.
         if (nomePessoa == null || nomePessoa.isBlank()) {
             String nomeProprio = jdbcTemplate.query(
@@ -495,7 +511,12 @@ public class RelatorioService {
             // Sem a IA o relatório continua útil (indicadores, gráficos e tabela) — só perde introdução e conclusão.
             RelatorioPessoaConteudoIADTO conteudo = null;
             try {
-                conteudo = agenteRelatorio.gerarConteudoRelatorioPessoa(montarPromptPessoa(nomePessoa, tarefas, indicadores));
+                String promptPessoa = montarPromptPessoa(nomePessoa, tarefas, indicadores);
+                Result<RelatorioPessoaConteudoIADTO> resultadoIa = agenteRelatorio.gerarConteudoRelatorioPessoa(promptPessoa);
+                conteudo = resultadoIa.content();
+                Long usuarioRelatorio = jdbcTemplate.queryForObject("SELECT usuario_id FROM relatorios_gerados WHERE id=?", Long.class, id);
+                usoIaService.registrarUso(usuarioRelatorio, "relatorio-" + id, promptPessoa,
+                        MAPPER.writeValueAsString(conteudo), resultadoIa.tokenUsage());
             } catch (Exception e) {
                 System.err.println(">>> AVISO: relatório de pessoa id=" + id + " sem introdução/conclusão — falha na IA: " + e.getMessage());
             }
@@ -2686,8 +2707,8 @@ public class RelatorioService {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(urlUpload))
                 .timeout(Duration.ofSeconds(30))
-                .header("Authorization", "Bearer " + supabaseKey)
-                .header("apikey", supabaseKey)
+                .header("Authorization", "Bearer " + supabaseServiceRoleKey)
+                .header("apikey", supabaseServiceRoleKey)
                 .header("Content-Type", contentType)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(arquivoBytes))
                 .build();
@@ -2712,8 +2733,8 @@ public class RelatorioService {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(urlSign))
                 .timeout(Duration.ofSeconds(15))
-                .header("Authorization", "Bearer " + supabaseKey)
-                .header("apikey", supabaseKey)
+                .header("Authorization", "Bearer " + supabaseServiceRoleKey)
+                .header("apikey", supabaseServiceRoleKey)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\": 604800}"))
                 .build();

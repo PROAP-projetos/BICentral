@@ -68,8 +68,9 @@ public class RelatorioController {
     }
 
     @GetMapping("/status/{id}")
-    public ResponseEntity<Map<String, Object>> status(@PathVariable Long id) {
-        return ResponseEntity.ok(relatorioService.buscarStatus(id));
+    public ResponseEntity<Map<String, Object>> status(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails) {
+        Usuario usuario = usuarioService.buscarPorEmail(userDetails.getUsername());
+        return ResponseEntity.ok(relatorioService.buscarStatus(id, usuario.getId()));
     }
 
     @PostMapping("/{id}/pdf")

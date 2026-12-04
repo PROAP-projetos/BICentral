@@ -37,6 +37,9 @@ public class IngestaoService {
     @org.springframework.beans.factory.annotation.Value("${supabase.key}")
     private String supabaseKey;
 
+    @org.springframework.beans.factory.annotation.Value("${supabase.service-role-key}")
+    private String supabaseServiceRoleKey;
+
     private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
             .connectTimeout(java.time.Duration.ofSeconds(10))
             .build();
@@ -303,8 +306,8 @@ public class IngestaoService {
         java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
                 .uri(java.net.URI.create(urlUpload))
                 .timeout(java.time.Duration.ofSeconds(30))
-                .header("Authorization", "Bearer " + supabaseKey)
-                .header("apikey", supabaseKey)
+                .header("Authorization", "Bearer " + supabaseServiceRoleKey)
+                .header("apikey", supabaseServiceRoleKey)
                 .header("Content-Type", contentType)
                 .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(fileBytes))
                 .build();

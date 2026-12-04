@@ -3,6 +3,7 @@ package com.bicentral.bicentral_backend.service.ia;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.service.V;
+import dev.langchain4j.service.Result;
 
 import com.bicentral.bicentral_backend.dto.relatorio.RelatorioConteudoIADTO;
 import com.bicentral.bicentral_backend.dto.relatorio.RelatorioPessoaConteudoIADTO;
@@ -34,7 +35,7 @@ public interface AgenteRelatorio {
 
         Produza o resumo executivo, a leitura do cenário, a análise de cada ação de menor execução e os pontos de acompanhamento.
         """)
-    RelatorioConteudoIADTO gerarConteudoRelatorio(@V("dadosColetados") String dadosColetados);
+    Result<RelatorioConteudoIADTO> gerarConteudoRelatorio(@V("dadosColetados") String dadosColetados);
 
     @SystemMessage({
         "Você é o proIAp, redator de relatórios institucionais oficiais da PROAP.",
@@ -57,5 +58,5 @@ public interface AgenteRelatorio {
 
         Escreva a introdução e a conclusão do relatório.
         """)
-    RelatorioPessoaConteudoIADTO gerarConteudoRelatorioPessoa(@V("dadosColetados") String dadosColetados);
+    Result<RelatorioPessoaConteudoIADTO> gerarConteudoRelatorioPessoa(@V("dadosColetados") String dadosColetados);
 }
