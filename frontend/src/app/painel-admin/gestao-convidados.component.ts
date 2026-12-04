@@ -97,7 +97,7 @@ export class GestaoConvidadosComponent implements OnInit {
     remocao.subscribe({
       next: () => {
         this.salvando = false;
-        this.aviso('Convidado removido.', 'sucesso');
+        this.aviso('Acesso do convidado revogado. A conta foi desativada.', 'sucesso');
         this.carregar();
       },
       error: () => {

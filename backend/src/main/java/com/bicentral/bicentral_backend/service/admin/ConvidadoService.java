@@ -226,6 +226,20 @@ public class ConvidadoService {
 
     @Transactional
     public void remover(Long usuarioId) {
+        if (adminService.isAdmin(usuarioId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Remova o perfil de administrador antes de desativar esta conta.");
+        }
+        int contasRevogadas = jdbcTemplate.update("""
+            UPDATE usuario
+            SET enabled = FALSE
+            WHERE id = ?
+              AND EXISTS (SELECT 1 FROM usuarios_convidados c WHERE c.usuario_id = ?)
+            """, usuarioId, usuarioId);
+        if (contasRevogadas == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Convidado não encontrado.");
+        }
+        // Primeiro desabilita a conta, então os JWTs existentes deixam de autenticar
+        // no JwtAuthenticationFilter. Depois remove o vínculo para ela sair da gestão.
         jdbcTemplate.update("DELETE FROM usuarios_convidados WHERE usuario_id = ?", usuarioId);
     }
 
