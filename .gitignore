@@ -42,8 +42,6 @@ Thumbs.db
 # --- IMPORTANTE: Garante que nada dentro de src seja ignorado ---
 !**/src/**
 backend/src/main/resources/application.properties
-# O perfil de produção contém apenas referências às variáveis de ambiente e não deve ser versionado.
-backend/src/main/resources/application-prod.properties
 .github
 .idea
 ROADMAP_PROXIMAS_SPRINTS_IA.md
