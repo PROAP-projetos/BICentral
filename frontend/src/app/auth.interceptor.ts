@@ -7,7 +7,8 @@ import { catchError, throwError } from 'rxjs';
 // no _redirects quando o destino é uma URL externa — funciona só como fallback de rota
 // SPA. Por isso, em produção, as chamadas /api/... vão direto pro backend (URL absoluta),
 // contando com o CORS liberado em SecurityConfig em vez do proxy do _redirects.
-const BACKEND_URL = 'https://bicentral-backend.onrender.com';
+const BACKEND_URL = (window as Window & { BICENTRAL_BACKEND_URL?: string })
+  .BICENTRAL_BACKEND_URL || 'https://bicentral-backend.onrender.com';
 const RODANDO_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
